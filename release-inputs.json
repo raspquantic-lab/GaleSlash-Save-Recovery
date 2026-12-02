@@ -1,6 +1,6 @@
 {
-  "payload_sha256": "625b82b8020fb700c9b26cf4a513bb56c211da70611aa0fda758d7646ca69f00",
-  "form_sha256": "d8d4428572774e373fdb3bafaf8d8e2f6670805f234cc284d7da6aa90461cc43",
+  "payload_sha256": "1f884552bded968359cc2248f068f4948349e65626d381a1dad1ed87bb531f86",
+  "form_sha256": "8ca307d5024731719e039c3ea1ae90446034704e258c7a8c2f37e48591db962a",
   "entries": [
     {
       "name": "licenses/Python-3.11.txt",
@@ -277,7 +277,7 @@
     },
     {
       "name": "migrate.py",
-      "sha256": "f73ff810a8e9d94b3e0c061fb6c73363062a74600169c3a68fa87b67a88b7103",
+      "sha256": "7f392a8fef69c344ab669bd9b17323e31d244ace906d143c980282040ddec254",
       "time": [
         2026,
         12,
@@ -290,7 +290,7 @@
     },
     {
       "name": "compat226.py",
-      "sha256": "c160d8f758441396f4c011eb968483f77721c5bfac2ebf254e419e568d44577c",
+      "sha256": "d0a6da9832c3db198b0c682fcac29c2c84152f5e1ce4a4522fb716b218afece4",
       "time": [
         2026,
         12,
@@ -303,7 +303,7 @@
     },
     {
       "name": "verify227_records.py",
-      "sha256": "7dcf1294243070bc4442d3c893225f70f8b217306f60ba74e0c88baadcae6d2a",
+      "sha256": "f9efcf3f75a1a74fa3770644d10010ac3d2479c0c51fcf29e5a6e0dfdd19873b",
       "time": [
         2026,
         12,
@@ -368,7 +368,7 @@
     },
     {
       "name": "native_io.py",
-      "sha256": "34758fd3ca00681015b089f18fd835a899fc913894023baa64b7ec91dec4b913",
+      "sha256": "c2a090f1e6a670b23042539e84749c21f21623bcdd98433a2583313e6c6f0759",
       "time": [
         2026,
         12,
@@ -381,7 +381,7 @@
     },
     {
       "name": "scan.py",
-      "sha256": "1471077cadac08b9522aad02b6d9980a6a6a0123274c3ad6f21073c6a2067723",
+      "sha256": "895a194c2f5087d6bccc28314f03d7ba23a7c33f5a8ad8ee76465ae6c20071c7",
       "time": [
         2026,
         12,

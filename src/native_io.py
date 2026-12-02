@@ -71,5 +71,5 @@ def replace_file(source, staged, previous):
     if not KERNEL.ReplaceFileW(str(source), str(staged), str(previous), 0, None, None):
         error = ctypes.get_last_error()
         if not source.exists() and previous.is_file():
-            os.replace(previous, source)
+            os.rename(previous, source)  # Windows must not overwrite a competing save.
         raise ctypes.WinError(error)

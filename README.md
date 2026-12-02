@@ -1,69 +1,52 @@
-# Gale Slash Save Recovery
+# Gale Slash Save Recovery 1.1.0
 
-[**Download GaleSlash_Save_Recovery.exe for Windows x64**](https://github.com/raspquantic-lab/GaleSlash-Save-Recovery/releases/latest/download/GaleSlash_Save_Recovery.exe) · [Release notes and checksum](https://github.com/raspquantic-lab/GaleSlash-Save-Recovery/releases/latest)
+[**Download GaleSlash_Save_Recovery.exe for Windows x64 (latest release)**](https://github.com/raspquantic-lab/GaleSlash-Save-Recovery/releases/latest/download/GaleSlash_Save_Recovery.exe) · [v1.1.0 release notes and files](https://github.com/raspquantic-lab/GaleSlash-Save-Recovery/releases/tag/v1.1.0) · [v1.1.0 SHA-256 checksum](https://github.com/raspquantic-lab/GaleSlash-Save-Recovery/releases/download/v1.1.0/SHA256SUMS.txt)
 
-**If you previously installed Gale Slash 2.2.5, run this utility once with Crimson Desert closed.** Version 2.2.5 could leave Damiane's unarmed item in hidden equipment slot 21. Updating the mod to 2.2.6 alone leaves that record in existing saves. The utility scans your saves and repairs those with the known condition.
+If your Crimson Desert saves were used with **Gale Slash 2.2.5**, run the scanner once with the game closed. That release could leave Damiane's existing fist in hidden equipment slot 21. Updating to 2.2.6 can leave the saved item there. Users who started with 2.2.6 and never used a 2.2.5 save can skip recovery.
 
-**If 2.2.6 or later was your first Gale Slash version and your saves never used 2.2.5, you can skip recovery.**
+## Scan and Repair
 
-| Release v1.0.0 for Windows x64 | Value |
-| --- | --- |
-| Size | 7,499,776 bytes |
-| SHA-256 | `945ee886a1c177c88d6e314b912c1d8cfcd27b91f988b9253434c01e71c22fa6` |
-| Embedded recovery archive SHA-256 | `625b82b8020fb700c9b26cf4a513bb56c211da70611aa0fda758d7646ca69f00` |
+1. Close Crimson Desert. Open the EXE under the Windows account that owns the saves.
+2. Click **Scan and Repair**. The tool scans manual saves and autosaves across account folders under the recognized CD, CD_Epic and CD_GamePass save paths in Local AppData. The verified format is the Steam SAVE v2 layout used with game build 3850.
+3. Read the summary and open the displayed Results.txt path for individual outcomes. Recovered means a verified file was installed. Healthy means the tool found one identifiable physical Damiane fist in a supported stock location with consistent checked references. Failed includes the reason. A failure in one slot does not stop the scan. These labels describe saved data. The application cannot see the in-game inventory screen.
+4. Continue playing from the slot you recovered. No character switch, game re-save, mod installation or DMM mount is required to run the tool.
 
-## Use the program
+## What the scanner checks and changes
 
-1. Download the EXE using the link above. Close Crimson Desert and run it under the Windows account that owns the saves. A standard user account is sufficient. The program includes its own Python runtime.
-2. Click **Scan and Repair**. The program looks under `%LOCALAPPDATA%\Pearl Abyss\{CD,CD_Epic,CD_GamePass}\save\<account>\slot<number>` for manual saves and autosaves. The tested format is the Steam SAVE v2 layout used by build 3850. Detecting another storefront's folder does not establish compatibility with that storefront's save format.
-3. Read the totals. **Recovered** means the tool replaced and checked the file. **Healthy** means the scan found no repair to apply. **Failed** means the tool could not complete that slot. It continues with the remaining slots and reports folder discovery errors separately.
-4. The result window gives the path to `Results.txt` and, when created, the backup directory. Both are under `%LOCALAPPDATA%\GaleSlashRecovery\Runs\<run>\`. Logs and receipts can contain local account IDs and file paths.
+The scanner finds Damiane's item (key 1003687) across the serialized inventories, player equipment, companion equipment and companion personal inventories. It distinguishes ownership from cached reservation copies. It checks the item's unique number, stack count, location and overlapping positions. A single native equipped fist on companion 4 in slot 13 can also pass the check.
 
-The program runs locally. Its recovery path makes no network requests, and it requires neither DMM nor a mod installation.
+When returning an existing instance, it uses inventory key 14 (InvisibleInventory). The checked stock table defines five positions. Position 0 is preferred when available. If occupied, the scanner selects a free, unreserved position in the stock range 0–4 and leaves the occupant in place. It also supports misplaced inventory records, the hidden slot in the separate player equipment list, and certain stale item-specific inventory routes and equipment reservations. It can update a known obsolete selection if the corresponding native weapon exists. It preserves the physical fist's original unique number and attributes. It does not manufacture an item or allocate new IDs. Missing or ambiguous ownership, conflicting identities, a full destination or an unsupported serialized layout produce a reason in the log.
 
-## What changes in a save
+The verification compares the full physical inventory and equipment records, accounting for relocated object pointers and the target's position. This covers other items' numbers, attributes, enhancements, sockets and dyes in those records. A second scan checks that the candidate needs no further changes. The candidate is encoded, authenticated, reopened, and compared with the verified data before replacement.
 
-The scanner recognizes the SAVE header, checks container size and version, decodes the compressed and encrypted data, and parses the inventory and companion records. It checks for companion 4 (Damiane), item key 1003687, slot 21, and an available position 0 in native inventory 14. It rejects ambiguous placements, duplicate items, an occupied destination and unsupported layouts. A supported layout without Damiane can pass through unchanged.
+## Validation of alternate inventory positions
 
-For an affected save it moves the existing item record into inventory 14, position 0. It adjusts the slot field, list counts, block sizes, offsets and relocatable references. If Damiane's last-selected weapon still names the old slot, it restores the native selection only after checking that the native weapon slot is occupied. The program recompresses the save and writes a fresh nonce and integrity tag. It reopens the result in memory and compares the inventory, player equipment and companion equipment records, including the moved item's unique number.
+On test copies with position 0 occupied, repairs to positions 1 and 2 passed save-data validation. The repaired saves reopened in the recovery tool, retained the original fist ID and other item records, and needed no further changes on a second scan. Positions 3 and 4 were checked for destination selection. **In-game display and combat use of Damiane’s fist after recovery to an alternate position have not yet been verified.**
 
-Before replacing `save.save`, the program creates and reads back a backup of the original, copies `lobby.save` if present and writes a receipt with the old and new SHA-256, item number and verified record count. It rechecks the slot, uses Windows `ReplaceFileW`, then checks the displaced and installed bytes. Recognized healthy saves are read only. A failed or interrupted run can leave diagnostic files in the backup folder. See the [security review](SECURITY-REVIEW.md) for limits and other filesystem access.
+## Original files and backups
 
-## Source and build instructions
+The program creates a separate run directory under `%LOCALAPPDATA%\GaleSlashRecovery\Runs`. In Backups it writes and reads back the original save.save, any lobby.save, and a receipt containing hashes, the item number, the number of verified records and the old and new locations. The live lobby.save is left alone. A healthy slot is read only. The program rechecks for the game and changes to the slot, uses Windows ReplaceFileW and compares both the installed and displaced files. It attempts rollback if those checks fail. A failed or interrupted operation can leave diagnostic files in the backup. Backup and log paths are local to your user account.
 
-The [application source](src) includes the Windows interface and the nine modules used by the recovery engine. The [dependency inventory](DEPENDENCIES.md) identifies the upstream libraries and licenses.
+The application runs under the current account, does not request administrator privileges, and makes no network requests in its recovery path. It extracts a bundled Python runtime to a temporary directory and starts it locally. It checks whether the game is running. The game, mod manager and shared loader are not needed.
 
-Use Windows x64, the **full 64-bit CPython 3.11.6 installation** with its standard library and Python launcher, and the .NET Framework 4.8.1 C# compiler. The public build uses the Windows Framework compiler under `%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`. The release's interpreter binaries come from the full Windows installation. [Python 3.11.6 installer](https://www.python.org/downloads/release/python-3116/) · [.NET Framework 4.8.1](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net481)
+## Build from source
 
-Run these commands from the extracted repository root in PowerShell. First check which Python installation the launcher selected.
+Use full 64-bit CPython **3.11.6** for Windows and the .NET Framework C# compiler under `%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`. See [dependency versions and licenses](DEPENDENCIES.md). Windows PowerShell commands from the extracted source root:
 
 ```powershell
 py -3.11 -c "import sys, struct; print(sys.version, struct.calcsize('P') * 8)"
-```
-
-The output must identify **3.11.6** and **64** bits. If the launcher selects a different 3.11 release, use the full path to the correct `python.exe` wherever these instructions use `py -3.11`.
-
-Download the x64 LZ4 wheel into the project. The build reads it directly, so it does not need to be installed into Python.
-
-```powershell
-New-Item -ItemType Directory -Force downloads | Out-Null
-$wheel = 'lz4-4.4.5-cp311-cp311-win_amd64.whl'
-$url = 'https://files.pythonhosted.org/packages/18/47/715865a6c7071f417bef9b57c8644f29cb7a55b77742bd5d93a609274e7e/'
-Invoke-WebRequest -Uri ($url + $wheel) -OutFile (Join-Path downloads $wheel)
+py -3.11 -m pip download --only-binary=:all: --no-deps --require-hashes -r requirements-build.txt -d downloads
 py -3.11 build.py
 ```
 
-The wheel may also be staged offline or obtained with `py -3.11 -m pip download --only-binary=:all: --no-deps --require-hashes -r requirements-build.txt -d downloads`. The build checks the entire wheel and each embedded input against the release hashes before compiling. Only dependency acquisition uses the network.
-
-The resulting executable is **`dist\GaleSlash_Save_Recovery.exe`**. The intermediate assembly is named `GaleSlash_Save_Recovery_EN.exe`, as it was before the uploaded file was renamed. The repository contains the actual English form and the nine Python modules from the release. The public build script uses relative paths and rebuilds the release payload from those files, the pinned wheel and CPython.
-
-## Verify the result
-
-The legacy C# compiler generates a timestamp and a new .NET module version ID for each build. Use `SHA256SUMS.txt` to identify the submitted file. If you have that file, run this read-only comparison against your rebuild.
+The build reads the pinned wheel without installing it and verifies the sources and embedded payload against release-inputs.json. An offline build can use a previously downloaded and hash-checked wheel. The resulting program is **dist/GaleSlash_Save_Recovery.exe**. For comparison with the distributed binary:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\submitted\GaleSlash_Save_Recovery.exe
-py -3.11 verify_release.py .\submitted\GaleSlash_Save_Recovery.exe .\dist\GaleSlash_Save_Recovery.exe
+py -3.11 verify_release.py .\reference\GaleSlash_Save_Recovery.exe .\dist\GaleSlash_Save_Recovery.exe
 ```
 
-Here `submitted` is an example folder for the original Nexus file. The verifier authenticates the reference hash and compares **every byte** outside the two compiler-generated fields. The clean rebuild on the recorded toolchain passed this comparison. Other compiler versions may generate different output. The [dependency inventory](DEPENDENCIES.md) lists the toolchain, component versions and upstream sources.
+The .NET Framework compiler generates a build timestamp and module version ID. The comparison checks all other bytes. The distributed file's whole-file hash appears in SHA256SUMS.txt.
+
+## Replay the occupied-position regression
+
+For developers with a disposable eligible Steam save, install the pinned LZ4 wheel in the test interpreter and run `py -3.11 tests/replay.py path-to-a-copied-save.save`. This optional regression uses an input with the existing fist in the obsolete slot, a free position 0 and another item in storage 14. It constructs the occupied case in memory, compares full item records, checks duplicate detection and reopens a repaired container. It only reads the supplied file. No game saves are distributed.

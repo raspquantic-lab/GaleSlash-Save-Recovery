@@ -1,4 +1,4 @@
-"""Build the English Nexus release using its original sources and pinned runtime inputs."""
+"""Build the English recovery utility using its sources and pinned runtime inputs."""
 import hashlib
 import io
 import json

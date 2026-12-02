@@ -90,7 +90,7 @@ def repair(slot, backup):
     result = for_load(original, verify_change=verify)
     if result is original:
         return 'Healthy'
-    (uid, count), = verified
+    (uid, count, old_location, new_location), = verified
     require_closed_game()
     backup.mkdir(parents=True, exist_ok=False)
     write_new(backup / 'save.save', original)
@@ -103,7 +103,8 @@ def repair(slot, backup):
         lobby_bytes = contents(lobby)
         write_new(backup / 'lobby.save', lobby_bytes)
     receipt = {'source': str(target), 'original_sha256': digest(original),
-               'repaired_sha256': digest(result), 'item_no': uid, 'verified_records': count}
+               'repaired_sha256': digest(result), 'item_no': uid, 'verified_records': count,
+               'original_location': old_location, 'verified_location': new_location}
     write_new(backup / 'receipt.json', json.dumps(receipt, ensure_ascii=False, indent=2).encode('utf8'))
     candidate = backup / 'candidate.tmp'
     displaced = backup / 'at-replacement.save'
@@ -119,8 +120,15 @@ def repair(slot, backup):
         if not target.exists() and displaced.exists():
             os.rename(displaced, target)  # Windows refuses to overwrite a newer file.
         raise
-    actual_old = contents(displaced)
-    actual_new = contents(target)
+    try:
+        actual_old = contents(displaced)
+        actual_new = contents(target)
+    except (OSError, ValueError) as exc:
+        # Restore the exact displaced file if the candidate still occupies the slot.
+        # Leave a concurrent writer's newer file in place.
+        if contents(target) == result and displaced.is_file():
+            replace_file(target, displaced, backup / 'at-rollback.save')
+        raise ValueError(f'Unable to verify the replacement. Original backup: {backup}') from exc
     if actual_old != original or actual_new != result:
         if actual_new == result:
             # Preserve even a competing version that arrived during rollback.
@@ -157,7 +165,8 @@ def scan(local):
                 print(f'Scanning {index} of {len(slots)}   {relative}', flush=True)
                 try:
                     state = repair(slot, session / 'Backups' / relative)
-                    detail = ''
+                    detail = ('Verified unique Damiane fist and checked saved references.' if state == 'Healthy'
+                              else 'Verified item ID, full item records and saved references. See backup receipt.')
                 except Exception as exc:
                     state, detail = 'Failed', str(exc)
                 counts[state] += 1

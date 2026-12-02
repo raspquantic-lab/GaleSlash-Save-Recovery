@@ -1,10 +1,10 @@
-"""Compare a local copy of the submitted EXE and a rebuild without running either."""
+"""Compare a local copy of the reference EXE and a rebuild without running either."""
 import argparse
 import hashlib
 from pathlib import Path
 import struct
 
-SUBMITTED = '945ee886a1c177c88d6e314b912c1d8cfcd27b91f988b9253434c01e71c22fa6'
+SUBMITTED = 'b7273441d11ab40bec85a6bf3c66293d1c201b9cdf17df158440404647a7b101'
 
 
 def main():
@@ -15,7 +15,7 @@ def main():
     original = args.submission.read_bytes()
     candidate = args.rebuild.read_bytes()
     if hashlib.sha256(original).hexdigest() != SUBMITTED:
-        raise SystemExit('The reference file does not match the SHA-256 for Nexus file 25207.')
+        raise SystemExit('The reference file does not match the SHA-256 for this v1.1.0 executable.')
     if len(candidate) != len(original):
         raise SystemExit('The EXE sizes differ.')
 
@@ -33,7 +33,7 @@ def main():
         if original[start:end] != candidate[start:end]:
             raise SystemExit('Mismatch outside the COFF timestamp or the .NET module version ID.')
     print('PASS: every byte matches outside the COFF timestamp and .NET module version ID.')
-    print(f'Submitted SHA-256: {SUBMITTED}')
+    print(f'Reference SHA-256: {SUBMITTED}')
     print(f'Rebuilt SHA-256:   {hashlib.sha256(candidate).hexdigest()}')
 
 
