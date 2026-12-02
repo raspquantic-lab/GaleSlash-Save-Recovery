@@ -1,0 +1,2 @@
+# Windows x86-64, CPython 3.11. Download the wheel without installing it.
+lz4==4.4.5 --hash=sha256:8a842ead8ca7c0ee2f396ca5d878c4c40439a527ebad2b996b0444f0074ed004

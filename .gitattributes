@@ -1,0 +1,6 @@
+# Preserve the release inputs exactly, including their original line endings.
+/src/** -text
+/licenses/** -text
+*.md text eol=lf
+*.json text eol=lf
+/build.py text eol=lf
