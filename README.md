@@ -21,7 +21,9 @@ The verification compares the full physical inventory and equipment records, acc
 
 ## Validation of alternate inventory positions
 
-On test copies with position 0 occupied, repairs to positions 1 and 2 passed save-data validation. The repaired saves reopened in the recovery tool, retained the original fist ID and other item records, and needed no further changes on a second scan. Positions 3 and 4 were checked for destination selection. **In-game display and combat use of Damiane’s fist after recovery to an alternate position have not yet been verified.**
+All eight occupancy patterns for positions 0, 1 and 2 were tested on save copies containing a readable item list. For example, existing items at 0 and 2 stayed in place while the fist returned to 1. If another item reserved 1, the tool used 3. Filling positions 0 through 3 sent the fist to 4. When all five positions were occupied the file stayed unchanged.
+
+The tests verified the encoded saves, the original fist ID, other item records and equipment reservations. The tool also requires the native inventory item list to be present and ordered by position. A completely empty container with an omitted list, or a list with out-of-order records, is reported as Failed and left untouched. **In-game display and combat use of Damiane's fist after recovery to an alternate inventory position have not yet been verified.**
 
 ## Original files and backups
 
