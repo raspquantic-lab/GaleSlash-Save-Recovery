@@ -157,6 +157,49 @@ def locators(layout):
     return layout._verified_locators
 
 
+def open_empty_fist_inventory(layout, destination):
+    """Expand the native omitted-list encoding in memory. The existing move fills it."""
+    raw = layout.raw
+    owner = destination.owner
+    fields = owner.child_fields
+    key = field(fields, '_inventoryKey')
+    require(owner.child_type_name == 'InventoryElementSaveData' and value(key) == FIST_INVENTORY
+            and [f.name for f in fields] == ['_inventoryKey', '_varyExpandSlotCount', '_itemList']
+            and not fields[-1].present and fields[-1].meta_kind == 6
+            and not owner.child_undecoded_ranges, 'Unknown schema for empty InvisibleInventory 14.')
+    mask = owner.start_offset + 2
+    index = fields[-1].field_index
+    require(owner.child_mask_byte_count == 1 and raw[owner.start_offset:mask] == b'\x01\x00'
+            and owner.child_mask_bytes in (b'\x01', b'\x03') and raw[mask:mask + 1] == owner.child_mask_bytes
+            and index == 2 and raw[mask] & (1 << index) == 0, 'Unknown empty inventory field mask.')
+    # In verified empty records the absent final list has a single 01 marker.
+    # Populated records contain a normal counted list here and no trailing marker.
+    start = max(f.end_offset for f in fields if f.present)
+    trailer = owner.end_offset - 4
+    require(raw[start:trailer] == b'\x01' and trailer == owner.child_payload_offset + owner.child_size_u32
+            and unpack_u32(raw, trailer) == owner.child_size_u32, 'Unknown empty inventory marker or size.')
+    header = bytes(18)
+    delta = len(header) - (trailer - start)
+    result = bytearray(raw[:start] + header + raw[trailer:])
+    result[mask] |= 1 << index
+    struct.pack_into('<I', result, trailer + delta, owner.child_size_u32 + delta)
+    struct.pack_into('<I', result, layout.schema['schema_end'] + 8, len(result))
+    for entry in layout.toc['entries']:
+        offset = entry.data_offset + (delta if entry.data_offset >= trailer else 0)
+        size = entry.data_size + (delta if entry.index == destination.block.entry_index else 0)
+        struct.pack_into('<II', result, entry.entry_offset + 12, offset, size)
+    pointers = set()
+    for old in locators(layout):
+        require(old + 4 <= start or old >= trailer, 'Unexpected pointer in the empty inventory marker.')
+        new = old + (delta if old >= trailer else 0)
+        if new != old:
+            struct.pack_into('<I', result, new, new + 4)
+        pointers.add(new)
+    parsed = Layout.read(bytes(result))
+    require(locators(parsed) == pointers, 'Empty inventory relocation verification failed.')
+    return parsed
+
+
 def apply_changes(layout, move, edits, *, as_layout=False):
     raw = layout.raw
     if move is None:
@@ -307,9 +350,8 @@ def run(args):
     source = args.save.resolve(strict=True)
     require(not is_live_path(source), 'Copy the save to a working folder outside the live game path first.')
     from load_payload import for_load
-    from verify227_records import verify_items
     original = source.read_bytes()
-    payload = for_load(original, verify_change=verify_items)
+    payload = for_load(original)
     if payload is original:
         print('Healthy: no output written.')
         return

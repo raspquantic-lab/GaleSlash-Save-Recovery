@@ -1,4 +1,4 @@
-"""Read-only v1.1.0 regression checks using a user's own copied 2.2.5 save."""
+"""Read-only regression checks using a user's own copied 2.2.5 save."""
 import argparse
 from pathlib import Path
 import sys
@@ -6,7 +6,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import migrate as m
 import save_crypto
-from compat226 import inspect, plan, set_number
+from compat226 import elements, inspect, number, plan, set_number
 from verify227_records import item_entries, verify_items
 from load_payload import for_load
 
@@ -29,6 +29,18 @@ def main():
     others = [i for g, o, i in item_entries(layout) if (g, o) == ('inventory', 14) and m.item_slot(i) > 0]
     if not others:
         parser.error('This fixture also needs an item already in inventory 14 at a higher position.')
+    inv, = layout.get_blocks({'InventorySaveData'}).values()
+    bags = elements(inv.fields, '_inventorylist')
+    native = next(b for b in bags if number(b.child_fields, '_inventoryKey') == 14)
+    empty = next(b for b in bags if m.field(b.child_fields, '_itemList', optional=True) is None)
+    edits = {}
+    set_number(edits, native.child_fields, '_inventoryKey', number(empty.child_fields, '_inventoryKey'))
+    set_number(edits, empty.child_fields, '_inventoryKey', 14)
+    source = m.apply_changes(layout, None, edits, as_layout=True)
+    fixed, changed = plan(source)
+    assert changed and verify_items(source, fixed)[3] == ('inventory', 14, 0)
+    assert inspect(fixed) == (None, {})
+    print('PASS: the original fist fills a natively encoded empty inventory, preserving other items.')
     occupied = scalar_copy(layout, others[0], '_slotNo', 0)
     fixed, changed = plan(occupied)
     assert changed

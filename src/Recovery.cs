@@ -17,7 +17,7 @@ internal sealed class RecoveryForm : Form
 
     private RecoveryForm()
     {
-        Text = "Gale Slash Save Recovery 1.1.0";
+        Text = "Gale Slash Save Recovery 1.2.0";
         Font = new Font("Segoe UI", 10);
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(635, 235);
@@ -29,8 +29,8 @@ internal sealed class RecoveryForm : Form
         status.ScrollBars = ScrollBars.Vertical;
         status.SetBounds(18, 18, 598, 143);
         status.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
-        status.Text = "Close Crimson Desert before scanning. The tool checks manual saves and autosaves for all local game accounts.\r\n\r\nThe tool checks Damiane's fist and its saved references. It backs up affected slots before applying a verified repair. See Results.txt for each slot.";
-        run.Text = "Scan and Repair";
+        status.Text = "Close Crimson Desert, then create recovered copies of affected saves. Original game slots stay in place.\r\n\r\nEach slot is repaired independently. Use its recovered save and lobby together. Results.txt gives the exact output folder for each slot.";
+        run.Text = "Create Copies";
         run.SetBounds(18, 175, 194, 43);
         run.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
         run.Click += StartScan;

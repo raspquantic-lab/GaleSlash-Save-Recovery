@@ -611,7 +611,17 @@ def _decode_inline_object_payload(
             continue
 
         if field.meta_kind in (6, 7):
-            end, list_field = _decode_object_list(raw, cursor, tail_cursor, type_by_index)
+            list_limit = tail_cursor
+            # The last field in a native inventory can be an explicit empty list.
+            # Its enclosing object's size trailer disambiguates the 18-byte header
+            # from the following container. Do not probe the next object's bytes.
+            empty_end = cursor + 18
+            if (type_def.name == "InventoryElementSaveData" and field.name == "_itemList"
+                    and index == len(type_def.fields) - 1 and empty_end + 4 <= tail_cursor
+                    and raw[cursor:empty_end] == bytes(18)
+                    and _u32(raw, empty_end) == empty_end - payload_start):
+                list_limit = empty_end
+            end, list_field = _decode_object_list(raw, cursor, list_limit, type_by_index)
             list_field.field_index = index
             list_field.name = field.name
             list_field.type_name = field.type_name

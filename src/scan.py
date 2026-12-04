@@ -1,5 +1,5 @@
 """Repair active Crimson Desert save slots using the validated Gale conversion."""
-import contextlib
+import tempfile
 import json
 import msvcrt
 import os
@@ -8,11 +8,14 @@ from pathlib import Path
 import re
 import stat
 import sys
+import struct
 import uuid
 
-from native_io import digest, replace_file, require_closed_game, write_new
-from load_payload import for_load
-from verify227_records import verify_items
+from native_io import digest, require_closed_game, write_new
+from load_payload import decode
+import migrate as m
+from reconstruct import recover
+from stock_fist import NumberAllocation
 
 
 def plain(path, directory=False):
@@ -78,116 +81,132 @@ def check_location(slot):
         plain(folder, directory=True)
 
 
-def repair(slot, backup):
-    check_location(slot)
-    target = slot / 'save.save'
-    original = contents(target)
-    verified = []
+def directory(parent, name):
+    child=parent/name
+    child.mkdir(exist_ok=True)
+    plain(child,directory=True)
+    return child
 
-    def verify(before, after):
-        verified.append(verify_items(before, after))
 
-    result = for_load(original, verify_change=verify)
-    if result is original:
-        return 'Healthy'
-    (uid, count, old_location, new_location), = verified
-    require_closed_game()
-    backup.mkdir(parents=True, exist_ok=False)
-    write_new(backup / 'save.save', original)
-    lobby = slot / 'lobby.save'
+def lobby_bytes(slot):
     try:
-        lobby.lstat()
+        return contents(slot/'lobby.save')
     except FileNotFoundError:
-        lobby_bytes = None
+        return None
+
+
+def verify_copy(folder, original, lobby, fixed, allocation):
+    for name in ('Original','Recovered'):
+        plain(folder/name,directory=True)
+    m.require(lobby_bytes(folder/'Original') == lobby, 'The archived lobby differs from the original.')
+    archived_lobby = lobby_bytes(folder/'Recovered')
+    if allocation.candidate is None:
+        m.require(archived_lobby == lobby, 'Unexpected change to the recovered lobby.')
     else:
-        lobby_bytes = contents(lobby)
-        write_new(backup / 'lobby.save', lobby_bytes)
-    receipt = {'source': str(target), 'original_sha256': digest(original),
-               'repaired_sha256': digest(result), 'item_no': uid, 'verified_records': count,
-               'original_location': old_location, 'verified_location': new_location}
-    write_new(backup / 'receipt.json', json.dumps(receipt, ensure_ascii=False, indent=2).encode('utf8'))
-    candidate = backup / 'candidate.tmp'
-    displaced = backup / 'at-replacement.save'
-    write_new(candidate, result)
+        m.require(archived_lobby is not None and
+                  decode(archived_lobby).decompressed_blob == decode(allocation.candidate).decompressed_blob,
+                  'The exported lobby counter does not match the reconstructed item.')
+    m.require(contents(folder/'Original/save.save')==original,'The archived source copy did not verify.')
+    actual=contents(folder/'Recovered/save.save')
+    m.require(bytes(decode(actual).decompressed_blob)==fixed.raw,'The recovered copy did not verify.')
+    receipt=json.loads(contents(folder/'receipt.json').decode('utf8'))
+    if allocation.candidate is not None:
+        m.require(receipt.get('lobby_sha256') == digest(lobby) and
+                  receipt.get('recovered_lobby_sha256') == digest(archived_lobby), 'Lobby receipt mismatch.')
+    m.require(receipt['source_sha256']==digest(original) and receipt['copy_sha256']==digest(actual),
+              'The recovery receipt does not match these files.')
+
+
+def export(slot, root):
     check_location(slot)
-    if contents(target) != original or (contents(lobby) if lobby.exists() else None) != lobby_bytes:
-        raise ValueError('The save changed after backup. The repair was canceled.')
-    require_closed_game()
+    original=contents(slot/'save.save')
+    wrapper=decode(original)
+    source=m.Layout.read(bytes(wrapper.decompressed_blob))
+    lobby=lobby_bytes(slot)
+    allocation=NumberAllocation(lobby, (slot/'save.save').stat().st_mtime_ns // 1_000_000_000)
+    fixed,detail=recover(source, allocation)
+    if detail is None:
+        return 'Healthy','Verified native fist and saved references.'
+    parent=root
+    for part in slot.parts[-4:]:
+        parent=directory(parent,part)
+    source_hash=digest(original)
+    identity=digest((source_hash+digest(fixed.raw)+(digest(lobby) if lobby is not None else '-')).encode())
+    folder=parent/identity
+    if folder.exists():
+        plain(folder,directory=True)
+        verify_copy(folder,original,lobby,fixed,allocation)
+        return 'Existing copy',str(folder/'Recovered')
+    stage=Path(tempfile.mkdtemp(dir=parent,prefix='.building-'))
     try:
-        replace_file(target, candidate, displaced)
-    except OSError:
-        # ReplaceFileW can move the old file aside before reporting a failure.
-        if not target.exists() and displaced.exists():
-            os.rename(displaced, target)  # Windows refuses to overwrite a newer file.
-        raise
-    try:
-        actual_old = contents(displaced)
-        actual_new = contents(target)
-    except (OSError, ValueError) as exc:
-        # Restore the exact displaced file if the candidate still occupies the slot.
-        # Leave a concurrent writer's newer file in place.
-        if contents(target) == result and displaced.is_file():
-            replace_file(target, displaced, backup / 'at-rollback.save')
-        raise ValueError(f'Unable to verify the replacement. Original backup: {backup}') from exc
-    if actual_old != original or actual_new != result:
-        if actual_new == result:
-            # Preserve even a competing version that arrived during rollback.
-            replace_file(target, displaced, backup / 'at-rollback.save')
-        raise ValueError('The save changed during replacement. Check the backup for this slot.')
-    # The original and its hash have already been independently backed up.
-    with contextlib.suppress(OSError):
-        displaced.unlink()
-    return 'Recovered'
+        payload=m.encode(wrapper,fixed.raw)
+        action,uid,count,location=detail
+        for name,content in [('Original',original),('Recovered',payload)]:
+            dest=directory(stage,name)
+            write_new(dest/'save.save',content)
+            if lobby is not None:
+                write_new(dest/'lobby.save',allocation.candidate if name=='Recovered' and allocation.candidate else lobby)
+        receipt=dict(version='1.2.0',action=action,source_sha256=source_hash,copy_sha256=digest(payload),
+                     location=location,item_number=uid,verified_item_count=count)
+        if allocation.candidate is not None:
+            receipt.update(lobby_sha256=digest(lobby), recovered_lobby_sha256=digest(allocation.candidate))
+        write_new(stage/'receipt.json',json.dumps(receipt,indent=2).encode())
+        verify_copy(stage,original,lobby,fixed,allocation)
+        check_location(slot)
+        m.require(contents(slot/'save.save')==original and lobby_bytes(slot)==lobby,
+                  'Source changed during copying. Run again after closing the game.')
+        stage.rename(folder)
+    finally:
+        if stage.exists():
+            for name in ('Original','Recovered'):
+                child=stage/name
+                if child.is_dir():
+                    for file in ('save.save','lobby.save'):
+                        (child/file).unlink(missing_ok=True)
+                    child.rmdir()
+            (stage/'receipt.json').unlink(missing_ok=True)
+            stage.rmdir()
+    return 'Recovered copy',str(folder/'Recovered')
 
 
 def scan(local):
     require_closed_game()
-    publisher = local / 'Pearl Abyss'
-    app = local / 'GaleSlashRecovery'
-    app.mkdir(exist_ok=True)
-    plain(app, directory=True)
-    with (app / 'scan.lock').open('a+b') as lock:
+    publisher=local/'Pearl Abyss'
+    app=directory(local,'GaleSlashRecovery')
+    with (app/'scan.lock').open('a+b') as lock:
         lock.seek(0)
         try:
-            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
         except OSError as exc:
             raise RuntimeError('Another recovery scan is already running.') from exc
-        slots, errors = discover(publisher)
-        stamp = datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + uuid.uuid4().hex[:8]
-        session = app / 'Runs' / stamp
-        session.mkdir(parents=True)
-        counts = {'Recovered': 0, 'Healthy': 0, 'Failed': 0}
-        with (session / 'Results.txt').open('x', encoding='utf-8-sig') as log:
-            for folder, msg in errors:
-                print(f'Could not scan folder  {folder}  {msg}', file=log)
-            for index, slot in enumerate(slots, 1):
-                relative = slot.relative_to(publisher)
-                print(f'Scanning {index} of {len(slots)}   {relative}', flush=True)
+        slots,errors=discover(publisher)
+        root=directory(app,'RecoveredCopies')
+        session=directory(directory(app,'Runs'),datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8])
+        counts={'Recovered copy':0,'Existing copy':0,'Healthy':0,'Failed':0}
+        with (session/'Results.txt').open('x',encoding='utf-8-sig') as log:
+            for folder,err in errors:
+                print('Folder scan failed',folder,err,sep='  ',file=log)
+            for n,slot in enumerate(slots,1):
+                relative=slot.relative_to(publisher)
+                print(f'Scanning {n} of {len(slots)}   {relative}',flush=True)
                 try:
-                    state = repair(slot, session / 'Backups' / relative)
-                    detail = ('Verified unique Damiane fist and checked saved references.' if state == 'Healthy'
-                              else 'Verified item ID, full item records and saved references. See backup receipt.')
+                    state,reason=export(slot,root)
                 except Exception as exc:
-                    state, detail = 'Failed', str(exc)
-                counts[state] += 1
-                print(state, relative, detail, sep='  ', file=log, flush=True)
-            summary = '   ·   '.join(f'{key}: {val}' for key, val in counts.items())
+                    state,reason='Failed',str(exc)
+                counts[state]+=1
+                print(state,relative,reason,sep='  ',file=log,flush=True)
+            summary='   쨌   '.join(f'{k}: {v}' for k,v in counts.items())
             if errors:
-                summary += f'   ·   Folders that could not be scanned: {len(errors)}'
-            if not slots and not errors:
-                summary += '\nNo save slots found.'
-            print(summary, file=log)
-        print('RESULT', flush=True)
-        print(summary, flush=True)
-        print('Results log: ' + str(session / 'Results.txt'), flush=True)
-        if (session / 'Backups').is_dir():
-            print('Original backups: ' + str(session / 'Backups'), flush=True)
+                summary+=f'   쨌   Folder errors: {len(errors)}'
+            print(summary,file=log)
+        print('RESULT',summary,'Recovered copies: '+str(root),'Results log: '+str(session/'Results.txt'),sep='\n',flush=True)
 
 
-if __name__ == '__main__':
+if __name__=='__main__':
     try:
         scan(Path(os.environ['LOCALAPPDATA']))
     except Exception as exc:
-        print('ERROR', flush=True)
-        print(str(exc), flush=True)
+        print('ERROR',str(exc),sep='\n',flush=True)
         sys.exit(1)
+
+

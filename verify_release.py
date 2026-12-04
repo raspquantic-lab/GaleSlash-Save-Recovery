@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 import struct
 
-SUBMITTED = 'b7273441d11ab40bec85a6bf3c66293d1c201b9cdf17df158440404647a7b101'
+SUBMITTED = '2936efd4133f5b6187451578c4e59aca23232295852d9a29f8f029528f7be1f0'
 
 
 def main():
@@ -15,7 +15,7 @@ def main():
     original = args.submission.read_bytes()
     candidate = args.rebuild.read_bytes()
     if hashlib.sha256(original).hexdigest() != SUBMITTED:
-        raise SystemExit('The reference file does not match the SHA-256 for this v1.1.0 executable.')
+        raise SystemExit('The reference file does not match the SHA-256 for this v1.2.0 executable.')
     if len(candidate) != len(original):
         raise SystemExit('The EXE sizes differ.')
 

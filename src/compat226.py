@@ -122,7 +122,8 @@ def inspect(layout):
             parent = m.exactly_one((b for b in bags if number(b.child_fields, '_inventoryKey') == owner),
                                    'source inventory')
             source = m.ItemList(bag_block, parent, m.direct_item_list(layout.raw, parent, '_itemList'))
-        dst = m.ItemList(bag_block, bag, m.direct_item_list(layout.raw, bag, '_itemList'))
+        existing = m.field(bag.child_fields, '_itemList', optional=True)
+        dst = m.ItemList(bag_block, bag, m.direct_item_list(layout.raw, bag, '_itemList') if existing else None)
         move = m.Move(source, dst, item, destination_slot, wrapper)
 
     for fields, g, o in ((damiane.child_fields, 'actor', m.DAMIANE), (player.fields, 'player', 0)):
@@ -155,6 +156,11 @@ def plan(layout):
     move, edits = inspect(layout)
     if move is None and not edits:
         return layout, False
+    if move is not None and move.destination.items is None:
+        layout = m.open_empty_fist_inventory(layout, move.destination)
+        move, edits = inspect(layout)
+        m.require(move is not None and move.destination.items is not None
+                  and move.destination.items.list_count == 0, 'Could not verify the new empty item list.')
     fixed = m.apply_changes(layout, move, edits, as_layout=True)
     next_move, next_edits = inspect(fixed)
     m.require(next_move is None and not next_edits, 'The corrected state did not pass the independent re-scan.')
